@@ -77,6 +77,7 @@ export default function MoveItem(props) {
       )}
       <button
         type="button"
+        
         onClick={() => onRemove(item.id)}
         aria-label={`Remove ${item.name}`}
         className="ml-auto rounded-lg p-2 text-slate-400 transition hover:bg-red-400/10 hover:text-red-400 focus:outline-none focus:ring-2 focus:ring-red-400"

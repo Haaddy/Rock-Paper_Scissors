@@ -3,9 +3,11 @@ import Header from "./components/Header"
 import ItemsList from "./components/ItemsList"
 import ControlMenu from "./components/ControlMenu"
 import SettingsModal from "./components/SettingsModal"
+import RoundResultModal from "./components/RoundResultModal"
 import generateName from "./utils/generateName"
 import { getComputerMove } from "./Logic/getComputerMove"
 import { calculateWinner } from "./Logic/calculateWinner"
+import { createHmac, verifyHmac } from "./Logic/hmac"
 
 
 function App() {
@@ -19,8 +21,8 @@ function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [roundResult, setRoundResult] = useState(null)
   const [computerMoveIndex, setComputerMoveIndex] = useState(null)
-
-  
+  const [score, setScore] = useState({ player: 0, computer: 0 })
+  const [roundCommitment, setRoundCommitment] = useState(null)
 
   const addItem = ()=>{
     setItems((currentItems) => {
@@ -38,6 +40,7 @@ function App() {
   }
 
   const removeItem = (itemIdToRemove) => {
+      if (items.length <= 3) return
       setItems((currentItems) => currentItems.filter((item) => item.id !== itemIdToRemove))
   }
 
@@ -58,25 +61,58 @@ function App() {
     })
   }
 
-  const startRound = (items) =>{
+  const startRound = async (items) =>{
       if(items.length === 0) return
 
       const computerIndex = getComputerMove(items)
-
+      const secretKey = crypto.randomUUID()
+      const nonce = crypto.randomUUID()
+      const message = `${computerIndex}|${nonce}`
+      const hmac = await createHmac(message, secretKey)
       setComputerMoveIndex(computerIndex)
+      setRoundCommitment({ computerIndex, secretKey, nonce, message, hmac })
       setRoundResult(null)
       setSelectedMove(null)
   }
 
-  const makeMove = () =>{
-    if (computerMoveIndex === null || selectedMove === null) return
-    
-    const winner = calculateWinner(selectedMove, computerMoveIndex, items.length)
+  const makeMove = async () =>{
+    if (computerMoveIndex === null ||selectedMove === null ||!roundCommitment) {
+      return
+    }
+
+    const { computerIndex, nonce, hmac } = roundCommitment
+    const revealedMessage = `${computerIndex}|${nonce}`
+    const isValid = await verifyHmac(revealedMessage,roundCommitment.secretKey,hmac)
+
+    if (!isValid) {
+      console.error("HMAC verification failed")
+      return
+    }
+
+    const winner = calculateWinner(selectedMove,computerIndex,items.length)
     setRoundResult({
       playerMove: items[selectedMove].name,
-      computerMove: items[computerMoveIndex].name,
-      winner: winner,
+      computerMove: items[computerIndex].name,
+      winner,
+      hmacVerified: true,
+      computerIndex,
+      nonce,
+      hmac,
+      secretKey: roundCommitment.secretKey,
+      message: revealedMessage,
     })
+
+    if (winner === 1) {
+      setScore((currentScore) => ({
+        ...currentScore,
+        player: currentScore.player + 1,
+      }))
+    } else if (winner === -1) {
+      setScore((currentScore) => ({
+        ...currentScore,
+        computer: currentScore.computer + 1,
+      }))
+    }
     
     // console.log({ playerMove: items[selectedMove]?.name, pcMove: items[pcMove]?.name, winner })
   }
@@ -103,32 +139,26 @@ function App() {
               selectedMove = {selectedMove}
               setSelectedMove = {setSelectedMove}
             />
+            {roundCommitment && (
+              <p className="mt-4 break-all text-center text-xs text-slate-500">
+                Computer move commitment: {roundCommitment.hmac}
+              </p>
+            )}
             <ControlMenu
               selectedMove={selectedMove}
-              makeMove = {makeMove}/>
+              makeMove={makeMove}
+              score={score}
+            />
           </section>
         </div>
         {roundResult && (
-           <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-              onClick={() => {setRoundResult(null)
-                startRound(items)
-              }}
-            >
-              <div
-                className="px-10 py-8 text-center shadow-2xl"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <p className="text-6xl font-black">
-                  {roundResult.winner === 1
-                    ? "You win!"
-                    : roundResult.winner === -1
-                      ? "You lose"
-                      : "Draw"}
-                </p>
-                <p className="pt-3 text-2xl">{roundResult.playerMove} vs {roundResult.computerMove}</p>
-              </div>
-            </div>
+          <RoundResultModal
+            roundResult={roundResult}
+            onClose={() => {
+              setRoundResult(null)
+              startRound(items)
+            }}
+          />
         )}
       </main>
 

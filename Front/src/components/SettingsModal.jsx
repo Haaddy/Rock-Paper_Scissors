@@ -87,6 +87,7 @@ export default function SettingsModal(props) {
                 item={item}
                 onRename = {onRenameItem}
                 onReorder={onReorderItems}
+                itemsCount={items.length}
               />
             ))}
           </div>

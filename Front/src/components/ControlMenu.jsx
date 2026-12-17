@@ -1,12 +1,15 @@
 export default function ControlMenu(props){
     const {
         selectedMove,
-        makeMove
+        makeMove,
+        score,
     }=props
 
     return(
         <div className="mt-8 flex flex-col items-center justify-between gap-5 border-t border-slate-800 pt-6 sm:flex-row">
-              <p className="text-sm text-slate-400"></p>
+              <p className="text-sm text-slate-400">
+                Score <span className="ml-2 font-bold text-white">{score.player} : {score.computer}</span>
+              </p>
               <button
                 onClick={makeMove}
                 type="button"
